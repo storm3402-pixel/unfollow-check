@@ -41,6 +41,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 #list li{border-bottom:1px solid var(--line);display:flex;align-items:center}
 #list a{flex:1;display:flex;justify-content:space-between;align-items:center;padding:12px 8px;color:var(--ink);text-decoration:none;min-height:48px}
 #list a span{color:var(--mute);font-size:13px}
+#list li.last{outline:3px solid var(--acc);outline-offset:-3px}
+#list li.last a b::after{content:" 📍 여기까지";color:var(--acc);font-weight:700;font-size:13px}
+#resume{border:0;border-radius:10px;background:var(--acc);color:#fff;font:inherit;font-weight:700;font-size:15px;padding:0 14px;min-height:44px;margin-left:12px;cursor:pointer}
 #list li.done{background:light-dark(#e3f5e6,#1d3322)}
 #list li.done a{color:light-dark(#2a7a3b,#8fd69e)}
 #list li.done a b::before{content:"✓ "}
@@ -70,7 +73,7 @@ ol{padding-left:20px;margin:8px 0}
 <div id="recent" hidden><p class="rt">최근 파일 (누르면 바로 열려요)</p><div id="recentList"></div></div>
 <div id="msg" role="status"></div>
 
-<div id="todayBox">오늘 언팔 <b id="today">0</b>명<span id="prog"></span></div>
+<div id="todayBox">오늘 언팔 <b id="today">0</b>명<span id="prog"></span><button id="resume" type="button">이어하기 ↓</button></div>
 <p id="sample">아래는 예시예요. 내 파일을 올리면 바뀌어요.</p>
 <div class="tabs" id="tabs"></div>
 <div class="bar">
@@ -188,7 +191,7 @@ function render() {
   $('prog').textContent = `확인함 ${list.filter(x => done.has(x)).length} / ${list.length}`;
   for (const u of shown) {
     const li = document.createElement('li'), a = document.createElement('a');
-    li.dataset.u = u; li.className = done.has(u) ? 'done' : '';
+    li.dataset.u = u; li.className = (done.has(u) ? 'done' : '') + (u === last ? ' last' : '');
     const web = 'https://www.instagram.com/' + encodeURIComponent(u);
     // intent: opens the Instagram app directly, but only works when this page is not inside a frame (claude.ai blocks it)
     a.href = window.top === window && /Android/i.test(navigator.userAgent)
@@ -210,14 +213,25 @@ try {
   const v = JSON.parse(localStorage.getItem(DONE)) || [];
   done = new Map(Array.isArray(v) ? v.map(u => [u, '']) : Object.entries(v)); // old array format had no dates
 } catch {}
+// last checked account = where the user stopped; "이어하기" jumps to the row after it
+let last = ''; try { last = localStorage.getItem('unfollowcheck.last') || ''; } catch {}
+$('resume').addEventListener('click', () => {
+  const rows = [...$('list').querySelectorAll('li[data-u]')];
+  const i = rows.findIndex(r => r.dataset.u === last);
+  const next = rows.slice(i + 1).find(r => !r.classList.contains('done')) || rows.find(r => !r.classList.contains('done'));
+  if (!next) return say('이 목록은 다 했어요 👍');
+  // scroll so the row sits just below the sticky counter bar
+  window.scrollTo({ top: next.getBoundingClientRect().top + scrollY - $('todayBox').offsetHeight - 16, behavior: 'smooth' });
+});
 function mark(u, on) {
+  if (on) { last = u; try { localStorage.setItem('unfollowcheck.last', u); } catch {} }
   if (on) { if (!done.has(u)) done.set(u, day()); } else done.delete(u);
   try { localStorage.setItem(DONE, JSON.stringify(Object.fromEntries(done))); } catch {}
   render();
 }
 $('exp').addEventListener('click', async () => {
   let snap = null; try { snap = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  try { await navigator.clipboard.writeText(JSON.stringify({ done: Object.fromEntries(done), snap })); say(`체크 ${done.size}명 기록 복사했어요. 새 곳에 붙여넣으세요.`); }
+  try { await navigator.clipboard.writeText(JSON.stringify({ done: Object.fromEntries(done), snap, last })); say(`체크 ${done.size}명 기록 복사했어요. 새 곳에 붙여넣으세요.`); }
   catch { say('복사가 막혀 있어요', true); }
 });
 $('imp').addEventListener('click', () => {
@@ -225,6 +239,7 @@ $('imp').addEventListener('click', () => {
     const d = JSON.parse($('impText').value);
     for (const [u, t] of Object.entries(d.done || {})) if (!done.has(u)) done.set(u, String(t));
     localStorage.setItem(DONE, JSON.stringify(Object.fromEntries(done)));
+    if (d.last) { last = d.last; localStorage.setItem('unfollowcheck.last', last); }
     if (d.snap && !localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(d.snap));
     $('impText').value = ''; say(`불러왔어요. 체크 ${done.size}명`); render();
   } catch { say('붙여넣은 내용이 기록 형식이 아니에요', true); }
