@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>언팔체크</title>
+<meta name="claude:search" content="인스타그램 '내 정보 다운로드' 파일(zip 또는 json)을 올리면 나를 맞팔하지 않는 사람, 내가 맞팔하지 않은 사람, 지난번 확인 이후 언팔한 사람을 목록으로 보여주는 도구. 로그인 없이 브라우저 안에서만 계산한다. 언팔로워 확인 앱과 비슷하다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#666,#aaa);--line:light-dark(#e6e6e6,#2c2c2c);--panel:light-dark(#f5f3f0,#1c1c1c);--acc:#ff4d2e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:40px;line-height:1.05;margin:8px 0 4px;font-weight:900}
+.sub{color:var(--mute);margin:0 0 18px}
+.drop{display:block;border:2px dashed var(--ink);border-radius:14px;padding:22px 16px;text-align:center;cursor:pointer;background:var(--panel)}
+.drop b{display:block;font-size:19px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.drop.over{border-color:var(--acc)}
+.rt{margin:12px 0 6px;font-size:14px;font-weight:700}
+#recentList{display:grid;gap:6px}
+#recentList button{text-align:start;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:10px;padding:10px 14px;font:inherit;font-size:14px;min-height:44px;cursor:pointer}
+#recentList button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+#msg{min-height:24px;margin:10px 0;color:var(--mute);font-size:14px}
+#msg.err{color:var(--acc)}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 12px}
+.tabs button{border:0;border-radius:12px;padding:10px 4px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px;cursor:pointer;min-height:44px}
+.tabs button b{display:block;font-size:24px;line-height:1.1}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.tabs button.hot b{color:var(--acc)}
+.tabs button[aria-pressed=true].hot b{color:var(--acc)}
+.bar{display:flex;gap:8px;margin-bottom:8px}
+.bar input{flex:1;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+.bar button{border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:10px;padding:0 14px;font:inherit;font-size:14px;min-height:44px;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#desc{font-size:14px;color:var(--mute);margin:0 0 6px}
+#list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+#list li{border-bottom:1px solid var(--line);display:flex;align-items:center}
+#list a{flex:1;display:flex;justify-content:space-between;align-items:center;padding:12px 8px;color:var(--ink);text-decoration:none;min-height:48px}
+#list a span{color:var(--mute);font-size:13px}
+#list li.done{background:light-dark(#e3f5e6,#1d3322)}
+#list li.done a{color:light-dark(#2a7a3b,#8fd69e)}
+#list li.done a b::before{content:"✓ "}
+#list a b{font-weight:400}
+#list .chk{border:0;background:none;color:var(--mute);font:inherit;font-size:13px;min-width:56px;min-height:44px;cursor:pointer}
+#todayBox{position:sticky;top:0;z-index:5;display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:8px;box-shadow:0 4px 12px #0003;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;margin:0 0 12px;font-weight:700}
+#todayBox b{font-size:40px;line-height:1;color:var(--acc)}
+#prog{font-size:15px;font-weight:700;margin:0 0 0 12px;opacity:.85}
+.empty{padding:24px 4px;color:var(--mute)}
+#sample{font-size:13px;color:var(--acc);margin:0 0 6px}
+details{margin-top:28px;background:var(--panel);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+ol{padding-left:20px;margin:8px 0}
+.note{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>언팔체크</h1>
+<p class="sub">인스타 다운로드 파일만 올리면 끝. 로그인 안 하고, 파일은 이 화면 밖으로 안 나가요.</p>
+
+<label class="drop" id="drop">
+  <b>📂 파일 올리기</b>
+  <span>인스타에서 받은 zip 그대로 올리면 돼요</span>
+  <input type="file" id="file" multiple>
+</label>
+<div id="recent" hidden><p class="rt">최근 파일 (누르면 바로 열려요)</p><div id="recentList"></div></div>
+<div id="msg" role="status"></div>
+
+<div id="todayBox">오늘 언팔 <b id="today">0</b>명<span id="prog"></span></div>
+<p id="sample">아래는 예시예요. 내 파일을 올리면 바뀌어요.</p>
+<div class="tabs" id="tabs"></div>
+<div class="bar">
+  <input id="q" type="search" placeholder="아이디 검색" aria-label="아이디 검색">
+  <button id="copy" type="button">복사</button>
+</div>
+<p id="desc"></p>
+<ul id="list"></ul>
+
+<details>
+<summary>인스타에서 파일 받는 법 (1번만 하면 돼요)</summary>
+<ol>
+<li>인스타 앱 → 프로필 → ☰ 메뉴 → <b>계정 센터</b></li>
+<li><b>내 정보 및 권한</b> → <b>내 정보 다운로드</b> → <b>정보 다운로드 또는 전송</b></li>
+<li>계정 선택 → <b>일부 정보</b> → <b>팔로워 및 팔로잉</b>만 체크</li>
+<li><b>기기에 다운로드</b> → 기간 <b>전체 기간</b>, 형식 <b>JSON</b> → 요청</li>
+<li>몇 분 뒤 알림 오면 zip 받아서 여기 올리기</li>
+</ol>
+</details>
+<details>
+<summary>체크 기록 옮기기 (다른 브라우저·앱으로)</summary>
+<p class="note">원래 쓰던 곳에서 <b>기록 복사</b> → 새로 쓸 곳에서 칸에 붙여넣고 <b>불러오기</b>.</p>
+<div class="bar"><button id="exp" type="button">기록 복사</button><button id="imp" type="button">불러오기</button></div>
+<textarea id="impText" rows="3" style="width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink)" placeholder="여기에 붙여넣기" aria-label="기록 붙여넣기"></textarea>
+<p class="note">언팔 추적: 파일을 올릴 때마다 팔로워 목록을 이 기기에 기억해요. 다음에 새 파일을 올리면 그 사이 언팔한 사람이 "언팔함" 칸에 나와요.</p>
+</details>
+</main>
+
+<script>
+{
+//CORE
+const fromHref = h => ((h || '').match(/instagram\.com\/(?:_u\/)?([^/?#]+)/) || [])[1] || '';
+
+// Instagram JSON: any object with string_list_data holds one account
+function namesFromJson(o, out = new Set()) {
+  if (Array.isArray(o)) o.forEach(x => namesFromJson(x, out));
+  else if (o && typeof o === 'object') {
+    if (Array.isArray(o.string_list_data)) {
+      for (const s of o.string_list_data) {
+        const u = s.value || o.title || fromHref(s.href);
+        if (u) out.add(u.toLowerCase());
+      }
+    } else Object.values(o).forEach(v => namesFromJson(v, out));
+  }
+  return out;
+}
+function namesFromHtml(t) {
+  const out = new Set();
+  for (const m of t.matchAll(/instagram\.com\/(?:_u\/)?([A-Za-z0-9._]+)/g)) out.add(m[1].toLowerCase());
+  return out;
+}
+const kind = n => /(^|\/)followers(_\d+)?\.(json|html)$/i.test(n) ? 'followers'
+  : /(^|\/)following\.(json|html)$/i.test(n) ? 'following' : '';
+const parse = (name, text) => /\.html$/i.test(name) ? namesFromHtml(text) : namesFromJson(JSON.parse(text));
+
+async function inflate(bytes) {
+  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+// minimal zip reader: central directory → wanted entries only
+async function readZip(buf) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
+  let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('zip 파일이 아니에요');
+  let p = v.getUint32(e + 16, true);
+  const n = v.getUint16(e + 10, true), files = [];
+  for (let i = 0; i < n; i++) {
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true);
+    const off = v.getUint32(p + 42, true), name = dec.decode(u8.subarray(p + 46, p + 46 + nl));
+    p += 46 + nl + xl + cl;
+    if (!kind(name)) continue;
+    const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+    const raw = u8.subarray(start, start + csize);
+    files.push({ name, text: dec.decode(method === 8 ? await inflate(raw) : raw) });
+  }
+  return files;
+}
+function compare(followers, following, prev) {
+  const s = (a, f) => [...a].filter(f).sort();
+  return {
+    notBack: s(following, x => !followers.has(x)),
+    fans: s(followers, x => !following.has(x)),
+    mutual: s(following, x => followers.has(x)),
+    lost: prev ? s(new Set(prev), x => !followers.has(x)) : null
+  };
+}
+//END
+const $ = id => document.getElementById(id);
+const KEY = 'unfollowcheck.snap';
+const TABS = [
+  ['notBack', '맞팔 안 함', '내가 팔로우하는데 나를 팔로우 안 하는 사람', true],
+  ['lost', '언팔함', '지난번 확인 이후 나를 언팔한 사람', true],
+  ['fans', '내가 안 함', '나를 팔로우하는데 내가 팔로우 안 한 사람', false],
+  ['mutual', '맞팔', '서로 팔로우하는 사람', false]
+];
+let res, tab = 'notBack', prevDate = '';
+
+function say(t, err) { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; }
+
+function render() {
+  $('tabs').innerHTML = TABS.map(([k, label, , hot]) =>
+    `<button type="button" data-k="${k}" aria-pressed="${k === tab}" class="${hot ? 'hot' : ''}"><b>${res[k] ? res[k].length : '–'}</b>${label}</button>`).join('');
+  const t = TABS.find(x => x[0] === tab);
+  const list = res[tab];
+  const q = $('q').value.trim().toLowerCase();
+  $('desc').textContent = t[2] + (tab === 'lost' && prevDate ? ` (${prevDate} 기준)` : '');
+  const t0 = day();
+  $('today').textContent = [...done.values()].filter(x => x === t0).length;
+  $('list').innerHTML = ''; $('prog').textContent = '';
+  if (!list) { $('list').innerHTML = '<li class="empty">다음에 파일을 한 번 더 올리면 여기서 언팔한 사람이 보여요.</li>'; return; }
+  const shown = list.filter(x => x.includes(q));
+  if (!shown.length) { $('list').innerHTML = '<li class="empty">없어요 👍</li>'; return; }
+  $('prog').textContent = `확인함 ${list.filter(x => done.has(x)).length} / ${list.length}`;
+  for (const u of shown) {
+    const li = document.createElement('li'), a = document.createElement('a');
+    li.dataset.u = u; li.className = done.has(u) ? 'done' : '';
+    const web = 'https://www.instagram.com/' + encodeURIComponent(u);
+    // intent: opens the Instagram app directly, but only works when this page is not inside a frame (claude.ai blocks it)
+    a.href = window.top === window && /Android/i.test(navigator.userAgent)
+      ? `intent://www.instagram.com/_u/${encodeURIComponent(u)}#Intent;package=com.instagram.android;scheme=https;S.browser_fallback_url=${encodeURIComponent(web)};end`
+      : web;
+    a.target = '_blank'; a.rel = 'noopener';
+    const nm = document.createElement('b'); nm.textContent = '@' + u; a.append(nm);
+    const s = document.createElement('span'); s.textContent = '프로필 ›'; a.append(s);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chk'; b.textContent = done.has(u) ? '취소' : '체크';
+    li.append(a, b); $('list').append(li);
+  }
+}
+// rows the user already opened/checked stay coloured across visits
+const DONE = 'unfollowcheck.done';
+const day = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+let done = new Map(); // username -> local day it was checked
+try {
+  const v = JSON.parse(localStorage.getItem(DONE)) || [];
+  done = new Map(Array.isArray(v) ? v.map(u => [u, '']) : Object.entries(v)); // old array format had no dates
+} catch {}
+function mark(u, on) {
+  if (on) { if (!done.has(u)) done.set(u, day()); } else done.delete(u);
+  try { localStorage.setItem(DONE, JSON.stringify(Object.fromEntries(done))); } catch {}
+  render();
+}
+$('exp').addEventListener('click', async () => {
+  let snap = null; try { snap = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  try { await navigator.clipboard.writeText(JSON.stringify({ done: Object.fromEntries(done), snap })); say(`체크 ${done.size}명 기록 복사했어요. 새 곳에 붙여넣으세요.`); }
+  catch { say('복사가 막혀 있어요', true); }
+});
+$('imp').addEventListener('click', () => {
+  try {
+    const d = JSON.parse($('impText').value);
+    for (const [u, t] of Object.entries(d.done || {})) if (!done.has(u)) done.set(u, String(t));
+    localStorage.setItem(DONE, JSON.stringify(Object.fromEntries(done)));
+    if (d.snap && !localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(d.snap));
+    $('impText').value = ''; say(`불러왔어요. 체크 ${done.size}명`); render();
+  } catch { say('붙여넣은 내용이 기록 형식이 아니에요', true); }
+});
+$('list').addEventListener('click', e => {
+  const li = e.target.closest('li[data-u]'); if (!li) return;
+  const u = li.dataset.u;
+  if (e.target.closest('.chk')) mark(u, !done.has(u));
+  else if (e.target.closest('a')) mark(u, true);
+});
+
+async function load(fileList) {
+  say('읽는 중…');
+  try {
+    let files = [];
+    for (const f of fileList) {
+      if (/\.zip$/i.test(f.name) || f.type.includes('zip')) files.push(...await readZip(await f.arrayBuffer()));
+      else if (kind(f.name)) files.push({ name: f.name, text: await f.text() });
+    }
+    const followers = new Set(), following = new Set();
+    for (const f of files) {
+      const set = kind(f.name) === 'followers' ? followers : following;
+      parse(f.name, f.text).forEach(x => set.add(x));
+    }
+    if (!followers.size || !following.size)
+      return say('팔로워/팔로잉 파일을 못 찾았어요. 아래 "파일 받는 법"대로 "팔로워 및 팔로잉"을 받아서 올려주세요.', true);
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(KEY)); } catch {}
+    const d = new Date(), today = `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+    try { localStorage.setItem(KEY, JSON.stringify({ date: today, followers: [...followers] })); } catch {}
+    const entry = { name: [...fileList].map(f => f.name).join(', '), date: today, followers: [...followers], following: [...following] };
+    const list = [entry, ...getRecent()];
+    // shortcut: keeps up to 5; drops older ones if browser storage is full
+    for (let n = 5; n > 0; n--) { try { localStorage.setItem(RECENT, JSON.stringify(list.slice(0, n))); break; } catch {} }
+    show(0, list[1] || old);
+  } catch (e) { say('파일을 못 읽었어요: ' + e.message, true); }
+}
+
+const RECENT = 'unfollowcheck.recent';
+let cur = -1;
+function getRecent() { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } }
+// show saved upload i; "언팔함" compares with the upload before it
+function show(i, prev) {
+  const r = getRecent()[i]; if (!r) return;
+  prev = prev === undefined ? getRecent()[i + 1] : prev;
+  cur = i; prevDate = prev ? prev.date : '';
+  res = compare(new Set(r.followers), new Set(r.following), prev ? prev.followers : null);
+  $('sample').hidden = true;
+  say(`${who(r.name)}${r.date} 파일 · 팔로워 ${r.followers.length}명 · 팔로잉 ${r.following.length}명`);
+  render(); renderRecent();
+}
+// Instagram names its export "instagram-<username>-YYYY-MM-DD-....zip"
+const who = n => { const m = (n || '').match(/instagram-([A-Za-z0-9._]+)-\d{4}-/); return m ? '@' + m[1] + ' · ' : ''; };
+function renderRecent() {
+  const l = getRecent();
+  $('recent').hidden = !l.length;
+  $('recentList').innerHTML = '';
+  l.forEach((r, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.i = i; b.setAttribute('aria-pressed', i === cur);
+    b.textContent = `${who(r.name)}${r.date} · 팔로워 ${r.followers.length} · 팔로잉 ${r.following.length}`;
+    $('recentList').append(b);
+  });
+}
+$('recentList').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(+b.dataset.i); });
+
+$('file').addEventListener('change', e => e.target.files.length && load(e.target.files));
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); load(e.dataTransfer.files); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.k; render(); } });
+$('q').addEventListener('input', render);
+$('copy').addEventListener('click', async () => {
+  const l = res[tab] || [];
+  try { await navigator.clipboard.writeText(l.map(x => '@' + x).join('\n')); say(`${l.length}명 복사했어요`); }
+  catch { say('복사가 막혀 있어요', true); }
+});
+
+// sample so the screen isn't empty
+res = compare(new Set(['mina.dance', 'salsa_kim', 'jun_wood', 'cafe_ondo']),
+              new Set(['mina.dance', 'salsa_kim', 'hot_place_bot', 'travel.pic', 'old_friend99']), ['mina.dance', 'salsa_kim', 'jun_wood', 'cafe_ondo', 'old_friend99']);
+if (getRecent().length) show(0); else render();
+}
+</script>
+</body>
+</html>
